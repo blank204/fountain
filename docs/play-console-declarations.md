@@ -91,17 +91,13 @@ live countdown notification. Do not attempt that pre-emptively.
 
 ## Device admin
 
-Only `force-lock` is declared (`res/xml/device_admin.xml`). It powers an optional
-double-tap-to-lock gesture that turns the screen off. No wipe, no password
-policy, no device management. It is optional and the app is fully functional
-without it.
-
-**Fountain does not resist uninstallation.** The admin can be revoked from inside
-the app — first-run setup shows a "Turn off" action on the double-tap-to-lock row
-whenever the admin is active, which calls `removeActiveAdmin`. Verified on device:
-with the admin active, uninstalling fails with
-`DELETE_FAILED_DEVICE_POLICY_MANAGER`; after using the in-app "Turn off", the same
-uninstall succeeds. Users are never forced into system settings to remove Fountain.
+None. Version 1.1 (versionCode 4) was the last build with one: the optional
+double-tap-to-lock gesture (the only user of `force-lock`) has since been
+removed, along with the `DeviceAdminReceiver` and `res/xml/device_admin.xml`.
+Android's device-policy service drops an active admin whose receiver no longer
+exists after a package update, so existing users are not left holding one. If
+the Play Console still carries a device-admin declaration from 1.1, remove it
+when uploading the next build.
 
 ## Content rating questionnaire
 
@@ -134,7 +130,7 @@ programmatically and a reviewer who skips them will see a non-functional app:
 >
 > To exercise the time-gate feature:
 > 1. Open Fountain. The first-run setup screen lists each permission.
-> 2. Tap "Enable force-kick." A full-screen disclosure appears describing the
+> 2. Tap "Close apps when time is up." A full-screen disclosure appears describing the
 >    Accessibility usage. Tap "I understand — continue," then enable Fountain in
 >    the system Accessibility settings and return to the app.
 > 3. Back in Fountain, go to Settings → Gated apps and select any installed app.
@@ -142,7 +138,7 @@ programmatically and a reviewer who skips them will see a non-functional app:
 >    minute. The app opens and a countdown notification appears.
 > 5. When the timer expires a minute later, you are returned to the home screen.
 >
-> To exercise the notification inbox, tap "Capture notifications" during setup,
+> To exercise the notification inbox, tap "Collect notifications" during setup,
 > accept the disclosure, and enable Fountain in the system Notification access
 > settings. Then Settings → Notifications to choose per-app behaviour.
 >

@@ -108,11 +108,13 @@ class FountainAccessibilityService : AccessibilityService() {
             if (left == currentPkg) continue
             synchronized(pendingCancels) {
                 if (pendingCancels.containsKey(left)) return@synchronized
+                // The user left now; the session only ends after the grace. Last use is now.
+                val leftAt = System.currentTimeMillis()
                 pendingCancels[left] = scope.launch {
                     delay(LEAVE_GRACE_MS)
                     // Still not back after the grace? Then it's a real departure — stop it.
                     if (currentForeground != left) {
-                        sessionManager.endSession(left)
+                        sessionManager.endSession(left, leftAt)
                     }
                     synchronized(pendingCancels) { pendingCancels.remove(left) }
                 }

@@ -48,22 +48,39 @@ class FountainNotificationListener : NotificationListenerService() {
                 NotificationMode.PASSTHROUGH -> Unit
                 NotificationMode.SUPPRESS -> cancelNotification(notification.key)
                 NotificationMode.SHOW -> {
-                    repo.capture(notification.toEntity())
+                    // A group summary ("3 new messages") only restates its children, which
+                    // are captured on their own. Clear it from the shade without keeping it.
+                    if (notification.isGroupSummary) {
+                        cancelNotification(notification.key)
+                        return@launch
+                    }
+                    val entity = notification.toEntity()
+                    val hasContent = entity.title.isNotEmpty() || entity.text.isNotEmpty()
+                    if (hasContent) repo.capture(entity)
                     cancelNotification(notification.key)
-                    sound?.play()
+                    // Updates flagged alert-once (progress, edits) don't re-alert in the
+                    // shade either, so they shouldn't pop here.
+                    if (hasContent && !notification.isAlertOnce) sound?.play()
                 }
             }
         }
     }
 
+    private val StatusBarNotification.isGroupSummary: Boolean
+        get() = notification.flags and Notification.FLAG_GROUP_SUMMARY != 0
+
+    private val StatusBarNotification.isAlertOnce: Boolean
+        get() = notification.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0
+
     private fun StatusBarNotification.toEntity(): CapturedNotificationEntity {
-        val extras = notification.extras
+        val title = NotificationContent.title(notification)
         return CapturedNotificationEntity(
             packageName = packageName,
             appLabel = resolveLabel(packageName),
-            title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty(),
-            text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty(),
+            title = title,
+            text = NotificationContent.body(notification, title),
             postedAtEpochMs = postTime,
+            notificationKey = key,
         )
     }
 

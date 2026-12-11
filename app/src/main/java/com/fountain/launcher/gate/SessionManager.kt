@@ -27,6 +27,8 @@ class SessionManager(private val context: Context) {
     /** Start (or restart) a session for [packageName] lasting [durationMs]. */
     suspend fun startSession(packageName: String, durationMs: Long, now: Long) {
         val end = now + durationMs
+        // Carry the reopen history over: the pause decision reads it on the next open.
+        val previous = dao.get(packageName)
         dao.upsert(
             SessionEntity(
                 packageName = packageName,
@@ -34,15 +36,22 @@ class SessionManager(private val context: Context) {
                 durationMs = durationMs,
                 endEpochMs = end,
                 active = true,
+                lastUsedEpochMs = previous?.lastUsedEpochMs,
+                reopenStreak = previous?.reopenStreak ?: 0,
             )
         )
         scheduleAlarm(packageName, end)
         SessionService.start(context)
     }
 
-    /** End a session (expiry or manual). Keeps the row so the reopen window can read it. */
-    suspend fun endSession(packageName: String) {
-        dao.deactivate(packageName)
+    /**
+     * End a session (expiry or leaving). Keeps the row, stamped with when the app was really
+     * last used, so the reopen pause can read it. [endedAtMs] is when the user left; the
+     * planned end caps it, so a late alarm or a missed expiry never pushes last use later.
+     */
+    suspend fun endSession(packageName: String, endedAtMs: Long = System.currentTimeMillis()) {
+        val session = dao.get(packageName)
+        dao.end(packageName, minOf(endedAtMs, session?.endEpochMs ?: endedAtMs))
         cancelAlarm(packageName)
         if (dao.getAllActive().isEmpty()) SessionService.stop(context)
     }
@@ -60,7 +69,7 @@ class SessionManager(private val context: Context) {
 
     /**
      * Single-read gate decision for [packageName], folding what [activeSession] and
-     * [kickedWithin] would each read separately into one row fetch.
+     * the kick cooldown would each read separately into one row fetch.
      */
     suspend fun gateState(packageName: String, kickWindowMs: Long, now: Long): GateState {
         val session = dao.get(packageName) ?: return GateState.NONE
@@ -75,9 +84,12 @@ class SessionManager(private val context: Context) {
     suspend fun activeSession(packageName: String, now: Long): SessionEntity? =
         dao.get(packageName)?.takeIf { it.active && it.endEpochMs > now }
 
-    /** True if the app was kicked within [windowMs] — used for the reopen breathing screen. */
-    suspend fun kickedWithin(packageName: String, windowMs: Long, now: Long): Boolean =
-        dao.get(packageName)?.let { !it.active && now - it.endEpochMs in 0..windowMs } ?: false
+    /** When [packageName] was last used and its reopen streak, for the reopen pause. */
+    suspend fun reopenHistory(packageName: String, nowMs: Long): ReopenHistory =
+        reopenHistoryOf(dao.get(packageName), nowMs)
+
+    suspend fun recordReopenStreak(packageName: String, streak: Int) =
+        dao.setReopenStreak(packageName, streak)
 
     /**
      * Reconcile persisted sessions against wall-clock time. Call on boot and service
@@ -130,4 +142,19 @@ class SessionManager(private val context: Context) {
         const val ACTION_SESSION_EXPIRED = "com.fountain.launcher.SESSION_EXPIRED"
         const val EXTRA_PACKAGE = "package"
     }
+}
+
+/** When a timed app was last used, and how many times it was reopened since a real break. */
+data class ReopenHistory(val lastUsedMs: Long?, val streak: Int)
+
+/**
+ * Reads [ReopenHistory] from a session row. Rows from before the reopen pause have no
+ * last-use time: their planned end stands in only if it has already passed. A row left
+ * early has a planned end still in the future, and when the user left is unknown, so it
+ * gives no last use: the first open after updating never pauses.
+ */
+internal fun reopenHistoryOf(row: SessionEntity?, nowMs: Long): ReopenHistory {
+    if (row == null) return ReopenHistory(null, 0)
+    val lastUsed = row.lastUsedEpochMs ?: row.endEpochMs.takeIf { it <= nowMs }
+    return ReopenHistory(lastUsed, row.reopenStreak)
 }

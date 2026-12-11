@@ -24,7 +24,9 @@ class NotificationRepository(context: Context) {
     suspend fun setMode(packageName: String, mode: NotificationMode) =
         ruleDao.upsert(NotificationRuleEntity(packageName, mode.ordinal))
 
-    suspend fun capture(entity: CapturedNotificationEntity) = inboxDao.insert(entity)
+    suspend fun capture(entity: CapturedNotificationEntity) = inboxDao.insertOrReplace(entity)
 
     suspend fun clearInbox() = inboxDao.clear()
+
+    suspend fun clearApp(packageName: String) = inboxDao.clearPackage(packageName)
 }

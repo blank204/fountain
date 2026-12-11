@@ -62,7 +62,7 @@ class SessionService : Service() {
         val text = when {
             soonest == null -> "No active sessions"
             active.size == 1 -> "${remaining(soonest.endEpochMs - now)} left"
-            else -> "${active.size} apps gated · ${remaining(soonest.endEpochMs - now)} left"
+            else -> "${active.size} apps on a timer · ${remaining(soonest.endEpochMs - now)} left"
         }
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             Notification.Builder(this, CHANNEL_ID)
@@ -97,7 +97,7 @@ class SessionService : Service() {
                 CHANNEL_ID,
                 "Active sessions",
                 NotificationManager.IMPORTANCE_LOW,
-            ).apply { description = "Shows time remaining on gated apps." }
+            ).apply { description = "Shows how much time your timed apps have left." }
             (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
                 .createNotificationChannel(channel)
         }

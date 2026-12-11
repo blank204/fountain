@@ -16,6 +16,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -42,6 +44,11 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.fountain.launcher.common.AccessibilityUtil
+import com.fountain.launcher.data.PauseRuleEntity
+import com.fountain.launcher.gate.PAUSE_CHOICES_SECONDS
+import com.fountain.launcher.gate.PauseDefaults
+import com.fountain.launcher.gate.pauseLabel
+import com.fountain.launcher.gate.ruleSummary
 import com.fountain.launcher.home.AppEntry
 import com.fountain.launcher.ui.theme.FountainPalette
 
@@ -56,6 +63,8 @@ fun GatedAppsScreen(
     viewModel: GatedAppsViewModel = viewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    // The timed app whose pause settings are open, if any.
+    var sheetFor by remember { mutableStateOf<AppEntry?>(null) }
 
     Column(
         modifier = modifier
@@ -119,14 +128,28 @@ fun GatedAppsScreen(
             }
             else -> LazyColumn(modifier = Modifier.fillMaxSize()) {
                 items(state.apps, key = { it.packageName + it.component.className }) { app ->
+                    val rule = state.rules[app.packageName]
                     GatedRow(
                         app = app,
                         gated = app.packageName in state.gatedPackages,
+                        summary = rule?.let { ruleSummary(it.pauseSeconds, it.grows) },
+                        onOpen = { sheetFor = app },
                         onToggle = { checked -> viewModel.onToggle(app, checked) },
                     )
                 }
             }
         }
+    }
+
+    sheetFor?.let { app ->
+        PauseSheet(
+            app = app,
+            rule = state.rules[app.packageName],
+            defaults = state.defaults,
+            onSetPause = { viewModel.onSetPause(app.packageName, it) },
+            onSetGrows = { viewModel.onSetGrows(app.packageName, it) },
+            onDismiss = { sheetFor = null },
+        )
     }
 }
 
@@ -161,12 +184,12 @@ private fun ForceKickBanner() {
             .padding(16.dp),
     ) {
         Text(
-            text = "Force-kick is off",
+            text = "Closing apps when time is up is off",
             style = MaterialTheme.typography.bodyLarge,
             color = FountainPalette.Mono6,
         )
         Text(
-            text = "Without accessibility, Fountain can ask for time but can't send you home when it's up. Tap to enable.",
+            text = "Fountain can still ask how long you want, but it can't send you home when the time runs out. Tap to turn on Accessibility for Fountain.",
             style = MaterialTheme.typography.labelSmall,
             color = FountainPalette.Mono5,
             modifier = Modifier.padding(top = 4.dp),
@@ -175,24 +198,39 @@ private fun ForceKickBanner() {
 }
 
 @Composable
-private fun GatedRow(app: AppEntry, gated: Boolean, onToggle: (Boolean) -> Unit) {
+private fun GatedRow(
+    app: AppEntry,
+    gated: Boolean,
+    summary: String?,
+    onOpen: () -> Unit,
+    onToggle: (Boolean) -> Unit,
+) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onToggle(!gated) }
+            // A timed app's row opens its pause settings; the switch still turns timing off.
+            .clickable { if (gated) onOpen() else onToggle(true) }
             .padding(horizontal = 20.dp, vertical = 10.dp),
     ) {
         ColorAppIcon(app.icon)
-        Text(
-            text = app.label,
-            style = MaterialTheme.typography.bodyLarge,
-            color = FountainPalette.Mono5,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = app.label,
+                style = MaterialTheme.typography.bodyLarge,
+                color = FountainPalette.Mono5,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (gated && summary != null) {
+                Text(
+                    text = summary,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = FountainPalette.Mono3,
+                )
+            }
+        }
         Switch(
             checked = gated,
             onCheckedChange = onToggle,
@@ -218,4 +256,48 @@ private fun ColorAppIcon(drawable: Drawable) {
             .size(40.dp)
             .clip(RoundedCornerShape(8.dp)),
     )
+}
+
+/** Choice value meaning "use the default" in the per-app sheet. */
+private const val USE_DEFAULT = -1
+
+/** One timed app's own pause settings. Each one can go back to the default. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PauseSheet(
+    app: AppEntry,
+    rule: PauseRuleEntity?,
+    defaults: PauseDefaults,
+    onSetPause: (Int?) -> Unit,
+    onSetGrows: (Boolean?) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    // The page background, so the unselected chips (Surface) stand out against it.
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = FountainPalette.Background) {
+        Column(modifier = Modifier.padding(bottom = 24.dp)) {
+            Text(
+                text = app.label,
+                style = MaterialTheme.typography.titleLarge,
+                color = FountainPalette.Mono6,
+                modifier = Modifier.padding(horizontal = 20.dp),
+            )
+            ChoiceRow(
+                title = "Pause before reopening",
+                choices = listOf(USE_DEFAULT to "Default (${pauseLabel(defaults.pauseSeconds)})") +
+                    PAUSE_CHOICES_SECONDS.map { it to pauseLabel(it) },
+                selected = rule?.pauseSeconds ?: USE_DEFAULT,
+                onSelect = { onSetPause(it.takeIf { v -> v != USE_DEFAULT }) },
+            )
+            ChoiceRow(
+                title = "Grow with each reopen",
+                choices = listOf(
+                    USE_DEFAULT to "Default (${if (defaults.grows) "On" else "Off"})",
+                    1 to "On",
+                    0 to "Off",
+                ),
+                selected = when (rule?.grows) { null -> USE_DEFAULT; true -> 1; false -> 0 },
+                onSelect = { onSetGrows(if (it == USE_DEFAULT) null else it == 1) },
+            )
+        }
+    }
 }

@@ -1,6 +1,8 @@
 package com.fountain.launcher.app
 
+import android.content.Intent
 import android.os.Bundle
+import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -12,27 +14,26 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.fragment.app.FragmentActivity
+import androidx.core.util.Consumer
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fountain.launcher.common.AccessibilityUtil
-import com.fountain.launcher.common.BiometricAuth
 import com.fountain.launcher.common.NotificationAccessUtil
 import com.fountain.launcher.common.SystemAccess
 import com.fountain.launcher.data.FountainSettings
 import com.fountain.launcher.data.SettingsRepository
+import com.fountain.launcher.fountain.FountainScreen
 import com.fountain.launcher.home.HomeScreen
-import com.fountain.launcher.lock.LockScreen
 import com.fountain.launcher.notifications.InboxScreen
 import com.fountain.launcher.onboarding.OnboardingScreen
 import com.fountain.launcher.settings.AboutScreen
@@ -43,7 +44,6 @@ import com.fountain.launcher.settings.PreferencesScreen
 import com.fountain.launcher.settings.SettingsHubScreen
 import com.fountain.launcher.ui.theme.FountainPalette
 import com.fountain.launcher.ui.theme.FountainTheme
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** Screens reachable from the launcher host. Kept as a tiny enum — no nav library needed yet. */
@@ -51,8 +51,7 @@ private enum class Screen {
     Home, Onboarding, Settings, GatedApps, NotificationRules, Inbox, Behavior, HiddenApps, About
 }
 
-// FragmentActivity (not ComponentActivity) so androidx.biometric can host its prompt.
-class MainActivity : FragmentActivity() {
+class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
@@ -81,34 +80,46 @@ private fun FountainApp() {
     )
 
     var screen by rememberSaveable { mutableStateOf(Screen.Home) }
+    // The home screen has two pages: the fountain (first) and the app list (swipe up).
+    var showFountain by rememberSaveable { mutableStateOf(true) }
 
-    // Lock trigger (spec §2.4): starts locked, and re-locks on every return to the home
-    // surface (each time the activity resumes) — except while onboarding.
-    var locked by rememberSaveable { mutableStateOf(true) }
+    // The Home button re-delivers the HOME intent to this singleTask activity. Treat it
+    // like every launcher does: leave Fountain's own settings and go to the first page.
+    // Onboarding is exempt so a stray Home press doesn't abandon first-run setup.
+    val activity = context as? ComponentActivity
+    DisposableEffect(activity) {
+        val listener = Consumer<Intent> { intent ->
+            if (intent.hasCategory(Intent.CATEGORY_HOME) && screen != Screen.Onboarding) {
+                screen = Screen.Home
+                showFountain = true
+            }
+        }
+        activity?.addOnNewIntentListener(listener)
+        onDispose { activity?.removeOnNewIntentListener(listener) }
+    }
+
+    // Coming back to the home screen (after unlocking, or leaving an app) lands on the
+    // fountain page. Only from Home: returning from a system settings page opened by
+    // Fountain's own settings must not throw the user out of them.
     var permCheck by remember { mutableIntStateOf(0) }
-    // Suppresses exactly one re-lock: set before launching the unlock prompt so returning
-    // from the system credential screen doesn't immediately re-lock a successful unlock.
-    var suppressNextRelock by remember { mutableStateOf(false) }
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 permCheck++
-                if (screen != Screen.Onboarding && !suppressNextRelock) locked = true
-                suppressNextRelock = false
+                if (screen == Screen.Home) showFountain = true
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    // First run: drop into onboarding once, unlocked.
+    // First run: drop into onboarding once.
     var onboardingRouted by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(settings.onboardingSeen) {
         if (!settings.onboardingSeen && !onboardingRouted) {
             onboardingRouted = true
             screen = Screen.Onboarding
-            locked = false
         }
     }
 
@@ -118,29 +129,23 @@ private fun FountainApp() {
             !NotificationAccessUtil.isEnabled(context)
     }
 
-    // Optional idle-while-on-home timeout: re-lock after N seconds unlocked.
-    LaunchedEffect(locked, settings.idleTimeoutSeconds) {
-        if (!locked && settings.idleTimeoutSeconds > 0) {
-            delay(settings.idleTimeoutSeconds * 1_000L)
-            locked = true
-        }
-    }
-
-    Box(Modifier.fillMaxSize()) {
-        // Content is inset from the status bar and nav buttons; the lock overlay below is
-        // intentionally full-bleed so the fountain runs edge to edge. Skip composing the
-        // home entirely while locked so its fountain doesn't animate behind the overlay.
-        if (!locked) Box(Modifier.fillMaxSize().systemBarsPadding()) {
+    // The fountain page is full-bleed so the fountain runs edge to edge; everything else
+    // is inset from the status bar and nav buttons.
+    if (screen == Screen.Home && showFountain) {
+        // The first home page: Back has nowhere to go, so swallow it rather than letting
+        // the system finish the launcher activity.
+        BackHandler {}
+        FountainScreen(onOpenApps = { showFountain = false })
+    } else Box(Modifier.fillMaxSize().systemBarsPadding()) {
         when (screen) {
             Screen.Home -> {
-                // Back from the app list returns to the fountain screen (locks), rather
-                // than exiting the launcher.
-                BackHandler { locked = true }
+                // Back from the app list returns to the fountain page.
+                BackHandler { showFountain = true }
                 HomeScreen(
                     onOpenSettings = { screen = Screen.Settings },
                     setupIncomplete = setupIncomplete,
                     onFinishSetup = { screen = Screen.Onboarding },
-                    onBack = { locked = true },
+                    onBack = { showFountain = true },
                 )
             }
 
@@ -196,32 +201,6 @@ private fun FountainApp() {
                 BackHandler { screen = Screen.Settings }
                 AboutScreen(onBack = { screen = Screen.Settings })
             }
-        }
-        }
-
-        if (locked) {
-            // Swallow back while locked so it can't dismiss the overlay.
-            BackHandler(enabled = true) {}
-            val activity = remember(context) { BiometricAuth.findActivity(context) }
-            LockScreen(
-                crtEnabled = settings.crtOverlayEnabled,
-                onUnlock = {
-                    // With "require unlock" on, confirm the device credential first;
-                    // otherwise a swipe is enough. Fall back to swipe if no credential exists.
-                    if (settings.requireUnlock && activity != null &&
-                        BiometricAuth.canAuthenticate(context)
-                    ) {
-                        suppressNextRelock = true
-                        BiometricAuth.authenticate(
-                            activity = activity,
-                            onSuccess = { locked = false },
-                            onFailure = { /* stay locked */ },
-                        )
-                    } else {
-                        locked = false
-                    }
-                },
-            )
         }
     }
 }

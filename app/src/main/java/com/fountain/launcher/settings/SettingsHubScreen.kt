@@ -56,7 +56,7 @@ fun SettingsHubScreen(
         HubItem("Gated apps", "Apps that ask for a time budget first.", onGated)
         HubItem("Notifications", "Choose which apps land in your inbox.", onNotifications)
         HubItem("Inbox", "Notifications Fountain kept for you.", onInbox)
-        HubItem("Behavior", "Breathing screen, lock timing, CRT overlay.", onBehavior)
+        HubItem("Behavior", "Reopen pause, notification reading.", onBehavior)
         HubItem("Hidden apps", "Restore apps you've hidden from the list.", onHidden)
         HubItem("About", "Privacy policy, licences, version.", onAbout)
     }

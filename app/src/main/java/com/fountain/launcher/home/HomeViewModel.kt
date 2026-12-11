@@ -26,8 +26,6 @@ data class HomeUiState(
     val sections: List<Pair<String, List<AppEntry>>> = emptyList(),
     /** Packages currently time-gated, for the long-press action label. */
     val gatedPackages: Set<String> = emptySet(),
-    /** Pinned Phone/Camera shortcuts. */
-    val quickApps: List<QuickApp> = emptyList(),
 )
 
 /**
@@ -40,18 +38,16 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     private val gatedRepo = GatedAppRepository(app)
 
     private val allApps = MutableStateFlow<List<AppEntry>>(emptyList())
-    private val quickApps = MutableStateFlow<List<QuickApp>>(emptyList())
     private val query = MutableStateFlow("")
     private val loading = MutableStateFlow(true)
 
     val uiState: StateFlow<HomeUiState> =
-        combine(allApps, query, loading, gatedRepo.gatedPackages, quickApps) { apps, q, isLoading, gated, quick ->
+        combine(allApps, query, loading, gatedRepo.gatedPackages) { apps, q, isLoading, gated ->
             HomeUiState(
                 loading = isLoading,
                 query = q,
                 sections = groupSections(apps, q),
                 gatedPackages = gated,
-                quickApps = quick,
             )
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
 
@@ -80,8 +76,6 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     fun onOpenAppInfo(app: AppEntry) = repo.openAppInfo(app.packageName)
 
-    fun onQuickLaunch(app: QuickApp) = repo.launchIntent(app.intent)
-
     fun onHide(app: AppEntry) {
         repo.setHidden(app.packageName, hidden = true)
         refresh()
@@ -93,11 +87,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun refresh() {
         viewModelScope.launch {
-            val (apps, quick) = withContext(Dispatchers.IO) {
-                repo.loadApps() to repo.loadQuickApps()
-            }
-            allApps.value = apps
-            quickApps.value = quick
+            allApps.value = withContext(Dispatchers.IO) { repo.loadApps() }
             loading.value = false
         }
     }

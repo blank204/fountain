@@ -4,7 +4,6 @@ import android.text.format.DateUtils
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,8 +11,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -40,8 +41,9 @@ import com.fountain.launcher.ui.theme.FountainPalette
 import com.fountain.launcher.ui.theme.PixelFont
 
 /**
- * The pixel inbox (spec §2.5). Renders in color with the pixel font and a single static
- * fountain motif in the header — the animated fountain is reserved for the lock overlay.
+ * The pixel inbox (spec §2.5), grouped by app. Renders in color with the pixel font and a
+ * single static fountain motif in the header. Rows show a few lines; tapping one opens the
+ * full content.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -50,7 +52,7 @@ fun InboxScreen(
     modifier: Modifier = Modifier,
     viewModel: InboxViewModel = viewModel(),
 ) {
-    val inbox by viewModel.inbox.collectAsStateWithLifecycle()
+    val groups by viewModel.groups.collectAsStateWithLifecycle()
     var detail by remember { mutableStateOf<CapturedNotificationEntity?>(null) }
 
     Column(
@@ -79,9 +81,9 @@ fun InboxScreen(
                 color = FountainPalette.MagentaHi,
                 modifier = Modifier.padding(start = 8.dp).weight(1f),
             )
-            if (inbox.isNotEmpty()) {
+            if (groups.isNotEmpty()) {
                 Text(
-                    text = "clear",
+                    text = "clear all",
                     style = MaterialTheme.typography.labelSmall,
                     color = FountainPalette.Mono4,
                     modifier = Modifier.clickable(onClick = viewModel::onClear).padding(8.dp),
@@ -90,7 +92,7 @@ fun InboxScreen(
         }
         HorizontalDivider(color = FountainPalette.Mono2)
 
-        if (inbox.isEmpty()) {
+        if (groups.isEmpty()) {
             Box(Modifier.fillMaxSize(), Alignment.Center) {
                 Text(
                     text = "Nothing here yet.\nApps set to Inbox will show up here.",
@@ -100,8 +102,13 @@ fun InboxScreen(
             }
         } else {
             LazyColumn(modifier = Modifier.fillMaxSize()) {
-                items(inbox, key = { it.id }) { item ->
-                    InboxRow(item, onClick = { detail = item })
+                groups.forEach { group ->
+                    item(key = "app_${group.packageName}") {
+                        GroupHeader(group, onClear = { viewModel.onClearApp(group.packageName) })
+                    }
+                    items(group.items, key = { it.id }) { item ->
+                        InboxRow(item, onClick = { detail = item })
+                    }
                 }
             }
         }
@@ -110,15 +117,28 @@ fun InboxScreen(
     detail?.let { item ->
         ModalBottomSheet(
             onDismissRequest = { detail = null },
-            sheetState = rememberModalBottomSheetState(),
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = FountainPalette.Surface,
         ) {
-            Column(modifier = Modifier.fillMaxWidth().padding(24.dp)) {
-                Text(
-                    text = item.appLabel,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = FountainPalette.PurplePrimary,
-                )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(24.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = item.appLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = FountainPalette.PurplePrimary,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = relativeTime(item.postedAtEpochMs),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = FountainPalette.Mono3,
+                    )
+                }
                 if (item.title.isNotBlank()) {
                     Text(
                         text = item.title,
@@ -141,6 +161,38 @@ fun InboxScreen(
 }
 
 @Composable
+private fun GroupHeader(group: InboxGroup, onClear: () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(FountainPalette.Surface)
+            .padding(start = 20.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+    ) {
+        Text(
+            text = group.appLabel,
+            style = MaterialTheme.typography.labelSmall,
+            color = FountainPalette.PurplePrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        Text(
+            text = "  ${group.items.size}",
+            style = MaterialTheme.typography.labelSmall,
+            color = FountainPalette.Mono3,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = "clear",
+            style = MaterialTheme.typography.labelSmall,
+            color = FountainPalette.Mono4,
+            modifier = Modifier.clickable(onClick = onClear).padding(8.dp),
+        )
+    }
+}
+
+@Composable
 private fun InboxRow(item: CapturedNotificationEntity, onClick: () -> Unit) {
     Column(
         modifier = Modifier
@@ -148,27 +200,20 @@ private fun InboxRow(item: CapturedNotificationEntity, onClick: () -> Unit) {
             .clickable(onClick = onClick)
             .padding(horizontal = 20.dp, vertical = 12.dp),
     ) {
-        Row(modifier = Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = item.appLabel,
-                style = MaterialTheme.typography.labelSmall,
-                color = FountainPalette.PurplePrimary,
-                modifier = Modifier.weight(1f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = DateUtils.getRelativeTimeSpanString(item.postedAtEpochMs).toString(),
-                style = MaterialTheme.typography.labelSmall,
-                color = FountainPalette.Mono3,
-            )
-        }
-        if (item.title.isNotBlank()) {
-            Text(
-                text = item.title,
+                text = item.title.ifBlank { item.appLabel },
                 style = TextStyle(fontFamily = PixelFont, fontSize = 18.sp),
                 color = FountainPalette.Mono6,
-                modifier = Modifier.padding(top = 4.dp),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = relativeTime(item.postedAtEpochMs),
+                style = MaterialTheme.typography.labelSmall,
+                color = FountainPalette.Mono3,
+                modifier = Modifier.padding(start = 8.dp),
             )
         }
         if (item.text.isNotBlank()) {
@@ -176,8 +221,19 @@ private fun InboxRow(item: CapturedNotificationEntity, onClick: () -> Unit) {
                 text = item.text,
                 style = TextStyle(fontFamily = PixelFont, fontSize = 14.sp),
                 color = FountainPalette.Mono4,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 2.dp),
             )
         }
     }
 }
+
+/** "5 min. ago", "Yesterday" — the same relative style the system shade uses. */
+internal fun relativeTime(epochMs: Long): String =
+    DateUtils.getRelativeTimeSpanString(
+        epochMs,
+        System.currentTimeMillis(),
+        DateUtils.MINUTE_IN_MILLIS,
+        DateUtils.FORMAT_ABBREV_RELATIVE,
+    ).toString()

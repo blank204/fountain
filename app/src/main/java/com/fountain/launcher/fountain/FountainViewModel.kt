@@ -1,4 +1,4 @@
-package com.fountain.launcher.lock
+package com.fountain.launcher.fountain
 
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
@@ -16,8 +16,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Feeds the fountain/lock screen its notifications and the Phone/Camera shortcuts. */
-class LockViewModel(app: Application) : AndroidViewModel(app) {
+/** Feeds the fountain home page its notifications and the Phone/Camera shortcuts. */
+class FountainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val notifRepo = NotificationRepository(app)
     private val appRepo = AppRepository(app)

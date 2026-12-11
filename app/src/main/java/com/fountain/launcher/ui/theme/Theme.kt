@@ -8,7 +8,7 @@ import androidx.compose.runtime.Composable
 /**
  * Fountain is a dark, purple-forward theme. The launcher home surface renders
  * monochrome (applied at the icon/render layer, spec §2.2); the base scheme here
- * carries the Dark Fountain purples used by the lock overlay and notification views.
+ * carries the Dark Fountain purples used by the fountain page and notification views.
  */
 private val FountainColors = darkColorScheme(
     primary = FountainPalette.PurplePrimary,

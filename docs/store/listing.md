@@ -51,11 +51,14 @@ your eye more than anything else.
 
 A NOTIFICATION INBOX YOU CONTROL
 Choose, per app, whether notifications pass through untouched, get collected into
-Fountain's own inbox to read when you want, or are suppressed entirely.
+Fountain's own inbox to read when you want, or are suppressed entirely. The inbox
+groups them by app, keeps the full message text, and folds updates into one entry
+instead of stacking duplicates.
 
-A LOCK SCREEN WITH A FOUNTAIN ON IT
-The home surface sits behind a pixel-art fountain, with the clock, the date, and
-an optional CRT scanline overlay.
+A HOME SCREEN WITH A FOUNTAIN ON IT
+Your home screen opens on a pixel-art fountain, with the clock, the date, and
+your newest inbox messages. Swipe up for your apps. Your phone's own lock screen
+and fingerprint unlock stay exactly as they are.
 
 PRIVACY — THE SHORT VERSION
 Fountain does not request the internet permission. That is not a promise to
@@ -78,8 +81,6 @@ reduced functionality if you decline.
 • Query all packages — a launcher needs the list of installed apps to be a
   launcher.
 • Exact alarms — ends a session on time even when the device is dozing.
-• Device administrator (screen lock only) — powers the optional double-tap-to-lock
-  gesture. You can turn it off from inside Fountain at any time.
 
 Requires Android 10 or later.
 ```
