@@ -18,23 +18,16 @@ class PreferencesViewModel(app: Application) : AndroidViewModel(app) {
     val settings: StateFlow<FountainSettings> =
         repo.settings.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), FountainSettings())
 
-    fun setReopenBreathing(enabled: Boolean) =
-        launchEdit { repo.setReopenBreathingEnabled(enabled) }
+    fun setPauseSeconds(seconds: Int) = launchEdit { repo.setPauseSeconds(seconds) }
 
-    fun setReopenWindow(seconds: Int) =
-        launchEdit { repo.setReopenWindowSeconds(seconds) }
+    fun setPauseWindowMinutes(minutes: Int) = launchEdit { repo.setPauseWindowMinutes(minutes) }
 
-    fun setIdleTimeout(seconds: Int) =
-        launchEdit { repo.setIdleTimeoutSeconds(seconds) }
+    fun setPauseGrows(grows: Boolean) = launchEdit { repo.setPauseGrows(grows) }
+
+    fun setPauseCapSeconds(seconds: Int) = launchEdit { repo.setPauseCapSeconds(seconds) }
 
     fun setNotificationReading(enabled: Boolean) =
         launchEdit { repo.setNotificationReadingEnabled(enabled) }
-
-    fun setCrtOverlay(enabled: Boolean) =
-        launchEdit { repo.setCrtOverlayEnabled(enabled) }
-
-    fun setRequireUnlock(enabled: Boolean) =
-        launchEdit { repo.setRequireUnlock(enabled) }
 
     private fun launchEdit(block: suspend () -> Unit) {
         viewModelScope.launch { block() }

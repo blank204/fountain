@@ -1,5 +1,6 @@
 package com.fountain.launcher.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Entity
 import androidx.room.PrimaryKey
@@ -22,6 +23,10 @@ data class SessionEntity(
     val durationMs: Long,
     val endEpochMs: Long,
     val active: Boolean,
+    /** When the session really ended: time ran out, or the user left. Null before v5. */
+    val lastUsedEpochMs: Long? = null,
+    /** Reopens since the last hour-long break, for the growing reopen pause. */
+    @ColumnInfo(defaultValue = "0") val reopenStreak: Int = 0,
 )
 
 @Dao
@@ -32,8 +37,11 @@ interface SessionDao {
     @Query("SELECT * FROM sessions WHERE packageName = :packageName")
     suspend fun get(packageName: String): SessionEntity?
 
-    @Query("UPDATE sessions SET active = 0 WHERE packageName = :packageName")
-    suspend fun deactivate(packageName: String)
+    @Query("UPDATE sessions SET active = 0, lastUsedEpochMs = :lastUsedMs WHERE packageName = :packageName")
+    suspend fun end(packageName: String, lastUsedMs: Long)
+
+    @Query("UPDATE sessions SET reopenStreak = :streak WHERE packageName = :packageName")
+    suspend fun setReopenStreak(packageName: String, streak: Int)
 
     @Query("SELECT * FROM sessions WHERE active = 1")
     suspend fun getAllActive(): List<SessionEntity>

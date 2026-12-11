@@ -32,7 +32,8 @@ import com.fountain.launcher.ui.theme.FountainPalette
 /** UI states for the gate flow. */
 sealed interface GateUi {
     data object Loading : GateUi
-    data class Breathing(val remaining: Int) : GateUi
+    /** The reopen pause. [reopenCount] is set when growth lengthened it. */
+    data class Breathing(val remaining: Int, val reopenCount: Int? = null) : GateUi
     data object Presets : GateUi
 }
 
@@ -71,11 +72,19 @@ fun GateScreen(
                     color = FountainPalette.Mono6,
                 )
                 Text(
-                    text = "$appLabel opens in ${state.remaining}…",
+                    text = "$appLabel opens in ${formatCountdown(state.remaining)}…",
                     style = MaterialTheme.typography.bodyLarge,
                     color = FountainPalette.Mono3,
                     modifier = Modifier.padding(top = 8.dp),
                 )
+                state.reopenCount?.let { count ->
+                    Text(
+                        text = "Reopened $count times this hour",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = FountainPalette.Mono3,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
             }
 
             GateUi.Presets -> Column(

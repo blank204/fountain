@@ -37,7 +37,6 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.fountain.launcher.common.AccessibilityUtil
-import com.fountain.launcher.common.DeviceLock
 import com.fountain.launcher.common.NotificationAccessUtil
 import com.fountain.launcher.common.SystemAccess
 import com.fountain.launcher.compliance.DisclosureGate
@@ -96,42 +95,42 @@ fun OnboardingScreen(onFinish: () -> Unit, modifier: Modifier = Modifier) {
             color = FountainPalette.Mono6,
         )
         Text(
-            text = "Grant these in order. You can revoke any of them later, and skip the optional ones.",
+            text = "Go through these in order. Optional ones can be skipped, and you can turn any of them off later in your phone’s settings.",
             style = MaterialTheme.typography.labelSmall,
             color = FountainPalette.Mono3,
         )
 
         Step(
             title = "Make Fountain your home",
-            why = "So it takes over as your launcher.",
+            why = "So pressing Home opens Fountain instead of your phone’s usual home screen.",
             done = SystemAccess.isDefaultLauncher(context),
             action = "Choose",
             onAction = { SystemAccess.openHomeSettings(context) },
         )
         Step(
-            title = "Keep Fountain awake",
-            why = "Samsung sleeps background apps. Without this, force-kick and notifications stop when the phone idles. Add Fountain to “never sleeping apps” too.",
+            title = "Keep Fountain running",
+            why = "Samsung pauses apps it thinks you aren’t using. Allow this so time limits and notifications keep working while your phone sits idle. Then also add Fountain to “Never sleeping apps” in Battery settings.",
             done = SystemAccess.isIgnoringBatteryOptimizations(context),
             action = "Allow",
             onAction = { SystemAccess.requestIgnoreBatteryOptimizations(context) },
         )
         Step(
-            title = "Enable force-kick",
-            why = "Accessibility lets Fountain notice a gated app and send you home when time is up.",
+            title = "Close apps when time is up",
+            why = "Uses Accessibility to see which app is open, so Fountain can send you back home when the time you picked for an app runs out.",
             done = AccessibilityUtil.isServiceEnabled(context),
             action = "Enable",
             onAction = { pendingDisclosure = SensitiveService.ACCESSIBILITY },
         )
         Step(
-            title = "Capture notifications",
-            why = "Optional. Lets the inbox and mute rules work.",
+            title = "Collect notifications",
+            why = "Optional. Fountain gathers notifications into its own inbox so you can read them later, and can silence the apps you choose.",
             done = NotificationAccessUtil.isEnabled(context),
             action = "Grant",
             onAction = { pendingDisclosure = SensitiveService.NOTIFICATION_LISTENER },
         )
         Step(
-            title = "Let Fountain post notifications",
-            why = "Optional. Shows the session countdown and inbox alerts.",
+            title = "Let Fountain notify you",
+            why = "Optional. Shows how much time an app has left, and tells you when something new lands in the inbox.",
             done = postNotifGranted,
             action = "Allow",
             onAction = {
@@ -141,27 +140,12 @@ fun OnboardingScreen(onFinish: () -> Unit, modifier: Modifier = Modifier) {
             },
         )
         Step(
-            title = "Precise timing",
-            why = "Recommended. Fires the kick on time even in Doze.",
+            title = "Close apps right on time",
+            why = "Recommended. Lets Fountain close an app the minute its time runs out, even while your phone is asleep. Without it, Android may let it run a few minutes over.",
             done = SystemAccess.canScheduleExactAlarms(context),
             action = "Allow",
             onAction = { SystemAccess.openExactAlarmSettings(context) },
         )
-        Step(
-            title = "Double-tap to lock",
-            why = "Optional. Lets a double-tap on the fountain turn the screen off.",
-            done = DeviceLock.isAdminActive(context),
-            action = "Enable",
-            onAction = { DeviceLock.requestAdmin(context) },
-            // Android blocks uninstalling an active device admin, so this must be
-            // revocable here rather than only in system settings.
-            doneAction = "Turn off",
-            onDoneAction = {
-                DeviceLock.removeAdmin(context)
-                refresh++
-            },
-        )
-
         Button(
             onClick = onFinish,
             colors = ButtonDefaults.buttonColors(
@@ -208,14 +192,6 @@ private fun Step(
     done: Boolean,
     action: String,
     onAction: () -> Unit,
-    /**
-     * Optional action offered once the step is done — currently only device admin, which
-     * must be revocable in-app or Fountain cannot be uninstalled. Leaving this null keeps
-     * the default behaviour: a granted step offers nothing, so the only way to reach a
-     * grant is while it is still off. The disclosure gating below relies on that.
-     */
-    doneAction: String? = null,
-    onDoneAction: (() -> Unit)? = null,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -238,13 +214,11 @@ private fun Step(
                 modifier = Modifier.padding(top = 4.dp),
             )
         }
+        // A granted step offers nothing, so the only way to reach a grant is while it is
+        // still off. The disclosure gating relies on that.
         if (!done) {
             TextButton(onClick = onAction) {
                 Text(action, color = FountainPalette.MagentaHi)
-            }
-        } else if (doneAction != null && onDoneAction != null) {
-            TextButton(onClick = onDoneAction) {
-                Text(doneAction, color = FountainPalette.Mono3)
             }
         }
     }

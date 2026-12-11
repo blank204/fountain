@@ -1,8 +1,8 @@
 # Fountain
 
 A pixel-styled, distraction-killing Android launcher. Grayscale home screen,
-per-app time gates that send you home when time expires, a launcher-level lock
-overlay, and a custom notification inbox.
+per-app time gates that send you home when time expires, a pixel-fountain home
+page, and a custom notification inbox.
 
 **Fountain has no internet permission.** It cannot transmit data off your
 device, and it collects nothing. See the [privacy policy](https://blank204.github.io/fountain/privacy).
@@ -32,7 +32,6 @@ before requesting it:
 | Notification listener | Capture notifications into Fountain's own inbox and mute the apps you choose. |
 | `QUERY_ALL_PACKAGES` | A launcher needs the list of installed launchable apps. |
 | `SCHEDULE_EXACT_ALARM` | End a session at its exact deadline, even in Doze. |
-| Device admin (force-lock only) | The optional double-tap-to-lock gesture. |
 
 ## License
 

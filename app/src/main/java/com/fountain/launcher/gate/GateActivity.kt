@@ -7,9 +7,11 @@ import android.content.pm.LauncherApps
 import android.os.Bundle
 import android.os.Process
 import androidx.activity.ComponentActivity
+import androidx.activity.addCallback
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.lifecycle.lifecycleScope
+import com.fountain.launcher.data.FountainDatabase
 import com.fountain.launcher.data.SettingsRepository
 import com.fountain.launcher.ui.theme.FountainTheme
 import kotlinx.coroutines.delay
@@ -20,7 +22,7 @@ import kotlinx.coroutines.launch
  * The time-request surface (spec §2.3). Launched when a gated app is opened. Decides the
  * flow before showing anything:
  *  - an active, unexpired session → open the app immediately (reuse remaining time),
- *  - a recent kick with breathing enabled → a short hold, then presets,
+ *  - a reopen soon after last use → the reopen pause (see ReopenPause.kt), then presets,
  *  - otherwise → presets straight away.
  */
 class GateActivity : ComponentActivity() {
@@ -35,6 +37,8 @@ class GateActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         targetPackage = intent.getStringExtra(EXTRA_PACKAGE) ?: run { finish(); return }
         targetComponent = intent.getStringExtra(EXTRA_COMPONENT)
+        // Back always goes home, from the pause too: it never reveals the app underneath.
+        onBackPressedDispatcher.addCallback(this) { goHomeAndFinish() }
 
         val ui = GateUiController()
         setContent {
@@ -59,13 +63,23 @@ class GateActivity : ComponentActivity() {
             launchTarget(); finish(); return
         }
 
-        val settings = SettingsRepository(applicationContext).settings.first()
-        val windowMs = settings.reopenWindowSeconds * 1000L
-        if (settings.reopenBreathingEnabled && manager.kickedWithin(targetPackage, windowMs, now)) {
-            for (s in HOLD_SECONDS downTo 1) {
-                ui.state.value = GateUi.Breathing(s)
-                delay(1_000)
-            }
+        val defaults = SettingsRepository(applicationContext).settings.first().pauseDefaults
+        val history = manager.reopenHistory(targetPackage, now)
+        val rule = FountainDatabase.get(applicationContext).pauseRuleDao().get(targetPackage)
+        val pause = decideReopenPause(
+            lastUsedMs = history.lastUsedMs,
+            previousStreak = history.streak,
+            overridePauseSeconds = rule?.pauseSeconds,
+            overrideGrows = rule?.grows,
+            defaults = defaults,
+            nowMs = now,
+        )
+        // Recorded as the pause starts, so backing out and reopening still counts.
+        if (pause.streak != history.streak) manager.recordReopenStreak(targetPackage, pause.streak)
+        val reopenCount = pause.streak.takeIf { pause.grown }
+        for (s in pause.seconds downTo 1) {
+            ui.state.value = GateUi.Breathing(s, reopenCount)
+            delay(1_000)
         }
         ui.state.value = GateUi.Presets
     }
@@ -112,7 +126,6 @@ class GateActivity : ComponentActivity() {
         const val EXTRA_PACKAGE = "package"
         const val EXTRA_COMPONENT = "component"
         const val EXTRA_LABEL = "label"
-        private const val HOLD_SECONDS = 5
 
         /** Launched from the home list: we know the component to open on confirm. */
         fun open(context: Context, packageName: String, component: ComponentName, label: String) {

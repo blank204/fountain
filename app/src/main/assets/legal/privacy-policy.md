@@ -4,7 +4,7 @@ title: Privacy Policy
 
 # Fountain — Privacy Policy
 
-**Last updated:** 27 July 2026
+**Last updated:** 11 December 2026
 
 ## The short version
 
@@ -24,9 +24,10 @@ All of this stays in Fountain's private app storage. None of it is transmitted.
 | Data | Why |
 |---|---|
 | Your list of time-gated apps | So Fountain knows which apps to gate |
-| Session history (which app, when, how long) | Powers the time-gate mechanic |
+| Session history (which app, when, how long, how often reopened) | Powers the time-gate mechanic and the reopen pause |
+| Reopen pause settings, per app | Decide how long to pause before an app reopens |
 | Notification rules (per-app show / suppress / passthrough) | So Fountain knows how to treat each app's notifications |
-| Captured notifications (app name, title, text, timestamp) | So they can be shown in Fountain's inbox |
+| Captured notifications (app name, title, text — including the expanded text and recent messages of a conversation — timestamp) | So they can be shown in Fountain's inbox |
 | Your preferences and hidden-app list | Settings |
 
 Cloud backup is disabled for Fountain, so none of this is copied to Google Drive
@@ -73,9 +74,6 @@ Settings → Inbox, or by uninstalling Fountain.
   recorded or transmitted.
 - **`SCHEDULE_EXACT_ALARM`** — ends a session at its exact deadline, even when
   the device is in Doze. Without it, a session may overrun.
-- **Device administrator (force-lock only)** — powers the optional
-  double-tap-to-lock gesture. Fountain requests no other device-admin policy and
-  cannot wipe, restrict, or manage your device.
 
 ## Deleting your data
 

@@ -22,12 +22,12 @@ data class DisclosureCopy(
 
 fun disclosureCopyFor(service: SensitiveService): DisclosureCopy = when (service) {
     SensitiveService.ACCESSIBILITY -> DisclosureCopy(
-        title = "Before you enable force-kick",
+        title = "Before Fountain can close apps for you",
         whatIsAccessed =
             "Fountain reads only the package name of the app currently in front. " +
                 "It cannot read screen content, text you type, or anything inside your apps.",
         howItIsUsed =
-            "Noticing when a time-gated app opens, so Fountain can ask how long you want — " +
+            "Noticing when an app you put on a timer opens, so Fountain can ask how long you want — " +
                 "and sending you back home when that time is up.",
         howItIsShared =
             "Nowhere. It is held in memory, never saved, never transmitted, never shared " +

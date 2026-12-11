@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.map
 class GatedAppRepository(context: Context) {
 
     private val dao = FountainDatabase.get(context).gatedAppDao()
+    private val pauseRules = FountainDatabase.get(context).pauseRuleDao()
     private val ownPackage = context.packageName
 
     val gatedPackages: Flow<Set<String>> =
@@ -20,6 +21,12 @@ class GatedAppRepository(context: Context) {
 
     suspend fun setGated(packageName: String, gated: Boolean) {
         if (packageName == ownPackage) return
-        if (gated) dao.add(GatedApp(packageName)) else dao.remove(packageName)
+        if (gated) {
+            dao.add(GatedApp(packageName))
+        } else {
+            dao.remove(packageName)
+            // An app that is no longer timed keeps no pause settings.
+            pauseRules.delete(packageName)
+        }
     }
 }

@@ -1,12 +1,9 @@
 package com.fountain.launcher.home
 
-import android.graphics.Bitmap
 import android.graphics.drawable.Drawable
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -37,7 +34,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -52,7 +48,6 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
-import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -61,14 +56,10 @@ import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.fountain.launcher.fountain.PixelFountain
 import com.fountain.launcher.ui.theme.FountainPalette
 
 /** Saturation-0 filter: renders app icons grayscale on the home surface (spec §2.2). */
 private val MonochromeFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
-
-/** Upward drag past this (in px) on the home page opens the app drawer. */
-private const val SWIPE_OPEN_THRESHOLD = -140f
 
 /** The app list. Reached by swiping up from the fountain screen; back/↓ returns there. */
 @Composable
@@ -304,37 +295,6 @@ private fun AppList(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun QuickAppButton(quick: QuickApp, onClick: () -> Unit) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier
-            .clickable(onClick = onClick)
-            .padding(8.dp),
-    ) {
-        // Pixel-ify: downscale hard, then upscale with no smoothing for chunky pixel edges.
-        val image = remember(quick.icon) {
-            val full = quick.icon.toBitmap(width = 96, height = 96)
-            Bitmap.createScaledBitmap(full, 22, 22, false).asImageBitmap()
-        }
-        Image(
-            bitmap = image,
-            contentDescription = quick.label,
-            colorFilter = MonochromeFilter,
-            filterQuality = FilterQuality.None,
-            modifier = Modifier
-                .size(48.dp)
-                .clip(RoundedCornerShape(10.dp)),
-        )
-        Text(
-            text = quick.label,
-            style = MaterialTheme.typography.labelSmall,
-            color = FountainPalette.Mono4,
-            modifier = Modifier.padding(top = 4.dp),
-        )
     }
 }
 
